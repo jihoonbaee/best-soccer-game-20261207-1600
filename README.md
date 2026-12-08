@@ -1,62 +1,66 @@
 # Striker Cup II — Five-a-Side Football
 
-A no-build, offline five-a-side football game for the browser: full pitch and goals, 5 v 5 AI,
-passing with a visible receiver target, and per-player sprint stamina shown in a live STAMINA
-meter.
+[![License](https://img.shields.io/github/license/jihoonbaee/best-soccer-game-20261207-1600)](https://github.com/jihoonbaee/best-soccer-game-20261207-1600)
+[![Last commit](https://img.shields.io/github/last-commit/jihoonbaee/best-soccer-game-20261207-1600)](https://github.com/jihoonbaee/best-soccer-game-20261207-1600/commits)
+[![Repo size](https://img.shields.io/github/repo-size/jihoonbaee/best-soccer-game-20261207-1600)](https://github.com/jihoonbaee/best-soccer-game-20261207-1600)
 
-[![make.fun](https://make.fun/badge/best-soccer-game-20261207-1600.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600)
-[![rank](https://make.fun/badge/best-soccer-game-20261207-1600/jihoonbaee/best-soccer-game-20261207-1600/rank.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600/leaderboard)
-[![reward](https://make.fun/badge/best-soccer-game-20261207-1600/jihoonbaee/best-soccer-game-20261207-1600/reward.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600)
+A five-a-side night final in the browser: 5v5, 120 seconds, sprint stamina, aimed passing and a
+scoreboard that keeps the clock honest. Plain ES modules and canvas, no libraries and no network
+requests.
 
-## How to play
+## Play
 
-- **Move** — `WASD` or the arrow keys.
-- **Sprint** — hold `Shift`. Every player has their own stamina: sprinting drains it, standing off
-  drains nothing and recovers it, and an empty bar removes the sprint. The controlled player's
-  `STAMINA` meter sits top-left and warns `LOW - SLOW` below the threshold.
-- **Shoot** — `Space` toward the mouse.
-- **Pass** — left click. The intended receiver and the space the pass will travel to are marked in
-  gold while you carry the ball.
-- **Switch player** — `Tab` or `Q` (switching never refills the player you leave).
-- **Pause** — `P` or `Escape`; `M` toggles sound.
-- **Start / play again** — `Enter`, `Space`, or click the button.
+```bash
+node serve.ts        # http://localhost:8080
+```
 
-The match is two minutes; the scoreboard shows the running clock, score and status. Full time
-shows the final score and a Play Again button.
+Open the page, press Enter or click KICK OFF. `?autostart=1` skips the menu, `?scene=cover` (or
+`goal`, `fulltime`, `buildup`) stages a frozen scene for captures.
+
+## Controls
+
+| Action | Keys |
+| --- | --- |
+| Move | WASD or arrow keys |
+| Sprint | Shift (drains STAMINA; a spent tank forces heavy legs at 150 px/s until it refills) |
+| Shoot | Space (aim with the mouse) |
+| Pass | Click a team-mate (the green ring shows the receiver; the pass is weighted into their run) |
+| Switch player | Tab or Q |
+| Pause | P or Esc |
+| Sound | M |
+
+Stamina is per player: sprinting drains the tank at 26/s, resting refills it at 17/s, and switching
+players hands over the tank exactly as it stands. Below 18 the sprint button is spent; below 34 even
+a normal run slows. The HUD strip above the pitch shows the controlled player's tank.
 
 ## Screenshots
 
-![Live attack — ball carrier, visible pass target, STAMINA meter](screenshots/01-live.png)
+![Live home attack](screenshots/01-cover.png)
+![Goal](screenshots/02-goal.png)
+![Full time](screenshots/03-fulltime.png)
 
-![Goal — score already changed behind a compact GOAL banner](screenshots/02-goal.png)
+## Package
 
-![Full time — final score and Play Again](screenshots/03-fulltime.png)
-
-![Low-stamina sprint — red STAMINA meter and sprint streaks](screenshots/04-sprint.png)
-
-## Run it locally
-
-Everything is static files in `game/`; no library, no build, no network request:
-
-```sh
-node serve.ts            # game/ on http://localhost:8080
-```
-
-Open <http://localhost:8080> in a desktop browser. Deterministic capture scenes are available with
-`?scene=live`, `?scene=goal`, `?scene=fulltime` and `?scene=sprint`.
-
-## Develop and verify
-
-```sh
-node test/verify-final.mjs       # full headless match + stamina/pass checks
-node test/capture-scenes.mjs     # recapture the four 1280x800 PNGs
+```bash
 MAKEFUN_OUTPUT_DIR=out node main.ts
 ```
 
-The entrypoint resolves paths from its own location, so it also runs from a foreign cwd. All 22
-headless checks pass: the seventeen original entry-1 checks plus per-player stamina drain and
-recovery, the low-stamina slowdown, switch-does-not-refill, and visible pass-target/receiver checks.
+Copies `game/` and `screenshots/` to `out/` and writes `out/dossier.json` with the vendored
+make.fun dossier builder. The same command writes the same bytes from any working directory.
 
-## License
+## Layout
 
-MIT — see [LICENSE](LICENSE).
+- `game/` the playable static site (`index.html`, ES modules, one stylesheet)
+- `screenshots/` the three dossier captures, 1280x800
+- `test/` the browser verification, scene capture, readability sheet and their evidence
+- `main.ts` the entry packager; `serve.ts` the local static server
+
+## Verification
+
+```bash
+node test/verify-final.mjs        # 27 browser checks (17 original + 10 stamina/pass)
+node test/capture-scenes.mjs      # recaptures screenshots/ and test/scene-state.json
+python3 test/readability-sheet.py # 768x480 judge sheet, 300px strip, 256x160 cell bars
+```
+
+MIT licensed. See `LICENSE`.

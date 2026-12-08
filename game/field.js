@@ -33,11 +33,11 @@ export const COLORS = {
 };
 
 export const TEAMS = {
-  home: { name: 'RED ROCKETS', short: 'RED', primary: COLORS.home, dark: COLORS.homeDark, keeper: COLORS.homeKeeper, attack: 1 },
-  away: { name: 'BLUE BOLTS', short: 'BLUE', primary: COLORS.away, dark: COLORS.awayDark, keeper: COLORS.awayKeeper, attack: -1 },
+  home: { name: 'RED ROCKETS', short: 'RED', primary: COLORS.home, dark: COLORS.homeDark, keeper: COLORS.homeKeeper, attack: 1, kit: 'stripes' },
+  away: { name: 'BLUE BOLTS', short: 'BLUE', primary: COLORS.away, dark: COLORS.awayDark, keeper: COLORS.awayKeeper, attack: -1, kit: 'plain' },
 };
 
-export function roundedRectPath(ctx, x, y, w, h, r) {
+export function traceRoundedRect(ctx, x, y, w, h, r) {
   const radius = Math.min(r, w / 2, h / 2);
   ctx.beginPath();
   ctx.moveTo(x + radius, y);
@@ -52,7 +52,14 @@ export function roundedRectPath(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function drawStands(ctx) {
+/** The same rounded rectangle, filled: the HUD's one panel shape. */
+export function fillRoundedRect(ctx, x, y, w, h, r, fill) {
+  traceRoundedRect(ctx, x, y, w, h, r);
+  ctx.fillStyle = fill;
+  ctx.fill();
+}
+
+function drawStadiumBackdrop(ctx) {
   const sky = ctx.createLinearGradient(0, 0, 0, VIEW.height);
   sky.addColorStop(0, '#0a1d15');
   sky.addColorStop(0.55, '#07140e');
@@ -101,7 +108,7 @@ function drawStands(ctx) {
   boards.forEach((board, i) => {
     const x = 34 + i * 244;
     ctx.fillStyle = board.color;
-    roundedRectPath(ctx, x, 769, 228, 26, 5);
+    traceRoundedRect(ctx, x, 769, 228, 26, 5);
     ctx.fill();
     ctx.fillStyle = 'rgba(209,255,225,0.55)';
     ctx.fillText(board.text, x + 114, 783);
@@ -113,7 +120,6 @@ function drawStands(ctx) {
   ctx.textBaseline = 'middle';
   ctx.fillStyle = 'rgba(209,255,225,0.34)';
   ctx.font = 'bold 13px "Trebuchet MS", Arial, sans-serif';
-  ctx.fillText('MAKEFUN FIVE-A-SIDE CUP  \u2022  NIGHT FINAL', FIELD.midX, 145);
   ctx.restore();
 }
 
@@ -153,7 +159,7 @@ function drawPenaltyArc(ctx, spotX, boxEdgeX, dir) {
 }
 
 export function drawPitch(ctx) {
-  drawStands(ctx);
+  drawStadiumBackdrop(ctx);
 
   ctx.save();
   ctx.fillStyle = pitchGradient(ctx);

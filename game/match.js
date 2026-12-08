@@ -1,8 +1,17 @@
 import { FIELD, GOAL } from './field.js';
-import { createTeams, resetFormation, nearestPlayer, steerPlayer, setPlayerAt, updateStamina, sprintSpeed } from './players.js';
+import {
+  createTeams,
+  resetFormation,
+  nearestPlayer,
+  steerPlayer,
+  setPlayerAt,
+  playerSpeedFor,
+  updatePlayerStamina,
+} from './players.js';
 import { createBall, placeBall, updateBall, collideBallWithPlayers, kickBall, ballSpeed } from './ball.js';
 import { updateAI } from './ai.js';
 import { playKick, playWhistle, playGoal, playFullTime } from './audio.js';
+import { pickPassReceiver, passLeadPoint } from './passing.js';
 
 export const MATCH_SECONDS = 120;
 
@@ -37,9 +46,9 @@ export function createGame() {
     time: 0,
     demoFrozen: false,
     lastRestart: null,
-    passTarget: null,
-    lastPassTarget: null,
-    freezeAI: false,
+    passTargetId: null,
+    passPointer: null,
+    passTimer: 0,
     onKick(info) {
       if (info.shot) state.shots[info.team] += 1;
       playKick(info.power / 700);
@@ -64,10 +73,11 @@ export function startMatch(state) {
   state.possessionTimer = 0;
   state.kickoffTeam = 'home';
   state.lastRestart = null;
+  state.passTargetId = null;
+  state.passPointer = null;
+  state.passTimer = 0;
   state.time = 0;
-  state.passTarget = null;
-  state.lastPassTarget = null;
-  resetFormation(state.teams, true);
+  resetFormation(state.teams);
   placeBall(state.ball, FIELD.midX, FIELD.midY);
   state.controlledId = state.teams.home[4].id;
   playWhistle();
@@ -83,7 +93,6 @@ export function beginKickoff(state, kickoffTeam, delay = 1.3) {
   state.possession = state.kickoffTeam;
   state.possessionTimer = 0;
   state.controlledId = state.teams.home[4].id;
-  state.passTarget = null;
 }
 
 export function togglePause(state) {
@@ -127,52 +136,32 @@ function updatePossession(state, dt) {
   }
 }
 
-export function choosePassTarget(state, player, aimX, aimY) {
-  const dir = player.team === 'home' ? 1 : -1;
-  let best = null;
-  let bestScore = -Infinity;
-  for (const mate of state.teams[player.team]) {
-    if (mate === player || mate.role === 'gk') continue;
-    const dx = mate.x - player.x;
-    const dy = mate.y - player.y;
-    const dist = Math.hypot(dx, dy);
-    if (dist < 58 || dist > 620) continue;
-    const ahead = dx * dir;
-    const aimDist = Math.hypot(mate.x - aimX, mate.y - aimY);
-    const score = ahead * 0.55 - aimDist * 0.7 - dist * 0.12 - Math.abs(dy) * 0.06;
-    if (score > bestScore) {
-      bestScore = score;
-      best = mate;
-    }
-  }
-  return best;
-}
-
-function passPoint(player, mate) {
-  const dx = mate.x - player.x;
-  const dy = mate.y - player.y;
-  const len = Math.hypot(dx, dy) || 1;
-  const lead = Math.min(76, Math.max(22, len * 0.22));
-  return { x: mate.x + (dx / len) * lead, y: mate.y + (dy / len) * lead };
-}
-
 function updateControlledPlayer(state, input, dt) {
   const p = state.teams.home.find((player) => player.id === state.controlledId);
   if (!p) return;
 
   const axis = input.axis();
-  const moving = Math.hypot(axis.x, axis.y) > 0.001;
-  const wantsSprint = input.sprinting() && moving;
-  updateStamina(p, wantsSprint, moving, dt);
-  const speed = p.sprinting ? sprintSpeed(p) : 196;
+  const wantsSprint = input.sprinting();
+  const moving = Math.hypot(axis.x, axis.y) > 0.01;
+  updatePlayerStamina(p, wantsSprint, moving, dt);
+  const speed = playerSpeedFor(p, wantsSprint);
   steerPlayer(p, axis.x, axis.y, speed, dt);
   p.kickCooldown = Math.max(0, p.kickCooldown - dt);
 
-  const nearBall = distance(p, state.ball) < p.radius + state.ball.radius + 34;
-  if (!nearBall) {
-    state.passTarget = null;
-    return;
+  // The pass target lives for a short beat after the kick, so its lane stays on screen while
+  // the ball travels; then it clears itself. Holding the target only while the ball is under
+  // the passer's boots would blink it off the moment the pass left.
+  state.passTimer = Math.max(0, state.passTimer - dt);
+  if (state.passTimer <= 0) {
+    state.passTargetId = null;
+    state.passPointer = null;
   }
+
+  const nearBall = distance(p, state.ball) < p.radius + state.ball.radius + 15;
+  if (!nearBall || p.kickCooldown > 0) return;
+
+  const wantsShot = input.wasPressed('Space');
+  const wantsPass = input.pointer.clicked;
 
   let aimX = input.pointer.x;
   let aimY = input.pointer.y;
@@ -180,29 +169,42 @@ function updateControlledPlayer(state, input, dt) {
     aimX = FIELD.right;
     aimY = FIELD.midY + (Math.random() - 0.5) * 60;
   }
-  const mate = choosePassTarget(state, p, aimX, aimY);
-  state.passTarget = mate ? { id: mate.id, ...passPoint(p, mate) } : null;
-  if (state.passTarget) state.lastPassTarget = state.passTarget;
 
-  if (p.kickCooldown > 0) return;
-
-  const wantsShot = input.wasPressed('Space');
-  const wantsPass = input.pointer.clicked;
   if (!wantsShot && !wantsPass) return;
 
   const power = wantsShot ? 760 : 540;
-  if (wantsShot) {
-    const aimingAtGoal = aimX > state.ball.x + 120 && aimY > FIELD.midY - GOAL.halfMouth - 50 && aimY < FIELD.midY + GOAL.halfMouth + 50;
-    kickBall(state.ball, aimX - p.x, aimY - p.y, power, p);
-    p.kickCooldown = 0.5;
-    if (state.onKick) state.onKick({ team: 'home', shot: aimingAtGoal, power });
+  const aimingAtGoal = aimX > state.ball.x + 120 && aimY > FIELD.midY - GOAL.halfMouth - 50 && aimY < FIELD.midY + GOAL.halfMouth + 50;
+
+  if (wantsPass) {
+    const target = pickPassReceiver(state, p, aimX, aimY);
+    state.passTargetId = target ? target.id : null;
+    state.passPointer = { x: aimX, y: aimY };
+    if (target) {
+      // Pass to where the receiver will be, not to where they stand: the ball leads the run.
+      const lead = passLeadPoint(target);
+      aimX = lead.x;
+      aimY = lead.y;
+      state.passTimer = 0.9;
+    }
+  }
+  kickBall(state.ball, aimX - p.x, aimY - p.y, power, p);
+  p.kickCooldown = wantsShot ? 0.5 : 0.3;
+  if (state.onKick) state.onKick({ team: 'home', shot: wantsShot && aimingAtGoal, power });
+}
+
+/** The ball has reached the intended receiver: the pass indicator clears. */
+export function completePassIfReceived(state) {
+  if (!state.passTargetId) return;
+  const target = state.teams.home.find((p) => p.id === state.passTargetId);
+  if (!target) {
+    state.passTargetId = null;
     return;
   }
-
-  const target = state.passTarget || { x: aimX, y: aimY };
-  kickBall(state.ball, target.x - p.x, target.y - p.y, power, p);
-  p.kickCooldown = 0.3;
-  if (state.onKick) state.onKick({ team: 'home', shot: false, power });
+  if (state.ball.lastToucher && state.ball.lastToucher.id === target.id) {
+    state.passTargetId = null;
+    state.passPointer = null;
+    state.passTimer = 0;
+  }
 }
 
 function scoreGoal(state, team) {
@@ -217,6 +219,9 @@ function scoreGoal(state, team) {
   state.message = 'GOAL!';
   state.ball.vx *= 0.2;
   state.ball.vy *= 0.2;
+  // The one-frame reaction: the scoring side throws its arms up and bounces together.
+  for (const p of state.teams[team]) p.celebrate = 2.4;
+  state.passTargetId = null;
   playGoal();
 }
 
@@ -298,8 +303,8 @@ function nudgeFromRestart(state) {
 }
 
 export function updateMatch(state, input, dt) {
-  if (state.demoFrozen) return;
   state.time += dt;
+  if (state.demoFrozen) return;
 
   switch (state.phase) {
     case PHASE.MENU:
@@ -350,6 +355,7 @@ export function updateMatch(state, input, dt) {
       const everyone = [...state.teams.home, ...state.teams.away];
       collideBallWithPlayers(state.ball, everyone);
       updateBall(state.ball, dt);
+      completePassIfReceived(state);
 
       if (state.onAfterPhysics) state.onAfterPhysics();
 

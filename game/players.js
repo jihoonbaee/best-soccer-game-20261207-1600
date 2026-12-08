@@ -1,10 +1,20 @@
 import { FIELD, TEAMS } from './field.js';
 
 export const PLAYER_RADIUS = 14;
-export const STAMINA_MAX = 100;
-export const STAMINA_LOW = 25;
-const SPRINT_DRAIN = 32;
-const STAMINA_RECOVER = 21;
+
+/** Sprint stamina: what a full tank buys, how fast it drains and how fast a resting player refills it. */
+export const STAMINA = {
+  max: 100,
+  drainPerSecond: 26,
+  recoverPerSecond: 17,
+  /** Below this the sprint button is spent: the player runs at plain pace until the tank refills. */
+  sprintFloor: 18,
+  /** Below this even a normal run is heavy-legged. */
+  heavyLegs: 34,
+  heavySpeed: 150,
+  runSpeed: 196,
+  sprintSpeed: 286,
+};
 
 const FORMATION = {
   home: [
@@ -23,11 +33,11 @@ const FORMATION = {
   ],
 };
 
-let nextId = 1;
+let nextPlayerId = 1;
 
-function makePlayer(team, slot) {
+function createMatchPlayer(team, slot) {
   const p = {
-    id: nextId++,
+    id: nextPlayerId++,
     team,
     role: slot.role,
     number: slot.number,
@@ -42,21 +52,21 @@ function makePlayer(team, slot) {
     radius: PLAYER_RADIUS,
     kickCooldown: 0,
     touchCooldown: 0,
-    stamina: STAMINA_MAX,
+    stamina: STAMINA.max,
     sprinting: false,
-    exhausted: false,
+    celebrate: 0,
   };
   return p;
 }
 
 export function createTeams() {
   return {
-    home: FORMATION.home.map((slot) => makePlayer('home', slot)),
-    away: FORMATION.away.map((slot) => makePlayer('away', slot)),
+    home: FORMATION.home.map((slot) => createMatchPlayer('home', slot)),
+    away: FORMATION.away.map((slot) => createMatchPlayer('away', slot)),
   };
 }
 
-export function resetFormation(teams, refillStamina = false) {
+export function resetFormation(teams) {
   for (const team of ['home', 'away']) {
     for (const p of teams[team]) {
       p.x = p.homeX;
@@ -67,27 +77,28 @@ export function resetFormation(teams, refillStamina = false) {
       p.facingY = 0;
       p.kickCooldown = 0;
       p.touchCooldown = 0;
+      p.stamina = STAMINA.max;
       p.sprinting = false;
-      if (refillStamina) {
-        p.stamina = STAMINA_MAX;
-        p.exhausted = false;
-      }
+      p.celebrate = 0;
     }
   }
 }
 
-export function updateStamina(p, sprinting, moving, dt) {
-  p.sprinting = Boolean(sprinting && moving && !p.exhausted && p.stamina > 0);
-  if (p.sprinting) p.stamina = Math.max(0, p.stamina - SPRINT_DRAIN * dt);
-  else p.stamina = Math.min(STAMINA_MAX, p.stamina + STAMINA_RECOVER * dt);
-  if (p.stamina <= 0) p.exhausted = true;
-  else if (p.exhausted && p.stamina >= STAMINA_LOW) p.exhausted = false;
+/** How fast this player may move right now: sprint needs a tank above the floor, heavy legs slow a normal run. */
+export function playerSpeedFor(p, wantsSprint) {
+  if (wantsSprint && p.stamina > STAMINA.sprintFloor) return STAMINA.sprintSpeed;
+  if (p.stamina < STAMINA.heavyLegs) return STAMINA.heavySpeed;
+  return STAMINA.runSpeed;
 }
 
-export function sprintSpeed(p) {
-  if (p.exhausted || p.stamina <= 0) return 196;
-  if (p.stamina < STAMINA_LOW) return 232;
-  return 286;
+/** Drain the tank while actually sprinting, refill it while resting. Never refilled by anything else. */
+export function updatePlayerStamina(p, sprinting, moving, dt) {
+  p.sprinting = sprinting && p.stamina > STAMINA.sprintFloor;
+  if (p.sprinting && moving) {
+    p.stamina = Math.max(0, p.stamina - STAMINA.drainPerSecond * dt);
+  } else {
+    p.stamina = Math.min(STAMINA.max, p.stamina + STAMINA.recoverPerSecond * dt);
+  }
 }
 
 export function setPlayerAt(p, x, y, facingX, facingY) {
@@ -100,7 +111,7 @@ export function setPlayerAt(p, x, y, facingX, facingY) {
   p.facingY = (facingY || 0) / len;
 }
 
-function approach(value, target, step) {
+function approachVelocity(value, target, step) {
   if (value < target) return Math.min(target, value + step);
   if (value > target) return Math.max(target, value - step);
   return value;
@@ -117,8 +128,8 @@ export function steerPlayer(p, dirX, dirY, speed, dt) {
     p.facingY = dirY / len;
   }
   const acceleration = len > 0.001 ? 1900 : 1400;
-  p.vx = approach(p.vx, targetVX, acceleration * dt);
-  p.vy = approach(p.vy, targetVY, acceleration * dt);
+  p.vx = approachVelocity(p.vx, targetVX, acceleration * dt);
+  p.vy = approachVelocity(p.vy, targetVY, acceleration * dt);
   p.x += p.vx * dt;
   p.y += p.vy * dt;
   clampPlayer(p);
@@ -167,57 +178,39 @@ export function drawPlayer(ctx, p, selected, time) {
   const isKeeper = p.role === 'gk';
   const kit = isKeeper ? team.keeper : team.primary;
   const dark = isKeeper ? team.dark : team.dark;
+  const bounce = p.celebrate > 0 ? Math.max(0, Math.sin(time * 9 + p.id)) * 7 : 0;
 
   drawPlayerShadow(ctx, p);
-
-  if (p.sprinting) {
-    const angle = Math.atan2(p.facingY, p.facingX) + Math.PI;
-    const px = Math.cos(angle + Math.PI / 2);
-    const py = Math.sin(angle + Math.PI / 2);
-    ctx.save();
-    ctx.strokeStyle = 'rgba(235,255,240,0.62)';
-    ctx.lineWidth = 2.2;
-    ctx.lineCap = 'round';
-    for (let i = -1; i <= 1; i++) {
-      const ox = p.x + px * i * 6;
-      const oy = p.y + py * i * 6;
-      ctx.beginPath();
-      ctx.moveTo(ox + Math.cos(angle) * (p.radius + 4), oy + Math.sin(angle) * (p.radius + 4));
-      ctx.lineTo(ox + Math.cos(angle) * (p.radius + 14 + Math.abs(i) * 3), oy + Math.sin(angle) * (p.radius + 14 + Math.abs(i) * 3));
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
+  ctx.save();
+  ctx.translate(0, -bounce);
 
   if (selected) {
     const pulse = 1 + Math.sin(time * 6) * 0.12;
-    const ring = (p.radius + 8) * pulse;
     ctx.save();
-    ctx.strokeStyle = 'rgba(8,13,8,0.85)';
+    ctx.strokeStyle = 'rgba(6,18,26,0.85)';
     ctx.lineWidth = 7;
     ctx.beginPath();
-    ctx.arc(p.x, p.y, ring, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, (p.radius + 8) * pulse, 0, Math.PI * 2);
     ctx.stroke();
     ctx.strokeStyle = '#ffe066';
-    ctx.lineWidth = 3.5;
-    ctx.setLineDash([8, 5]);
-    ctx.lineDashOffset = -time * 28;
+    ctx.lineWidth = 3.4;
     ctx.beginPath();
-    ctx.arc(p.x, p.y, ring, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, (p.radius + 8) * pulse, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.fillStyle = '#12180a';
-    ctx.beginPath();
-    ctx.moveTo(p.x, p.y - p.radius - 29);
-    ctx.lineTo(p.x - 11, p.y - p.radius - 43);
-    ctx.lineTo(p.x + 11, p.y - p.radius - 43);
-    ctx.closePath();
-    ctx.fill();
+    ctx.strokeStyle = 'rgba(6,18,26,0.8)';
+    ctx.lineWidth = 4;
     ctx.fillStyle = '#ffe066';
     ctx.beginPath();
-    ctx.moveTo(p.x, p.y - p.radius - 22);
-    ctx.lineTo(p.x - 8, p.y - p.radius - 34);
-    ctx.lineTo(p.x + 8, p.y - p.radius - 34);
+    ctx.moveTo(p.x, p.y - p.radius - 20);
+    ctx.lineTo(p.x - 9, p.y - p.radius - 33);
+    ctx.lineTo(p.x + 9, p.y - p.radius - 33);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.fillStyle = '#ffe066';
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y - p.radius - 20);
+    ctx.lineTo(p.x - 7, p.y - p.radius - 30);
+    ctx.lineTo(p.x + 7, p.y - p.radius - 30);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
@@ -236,17 +229,32 @@ export function drawPlayer(ctx, p, selected, time) {
   ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(0, 0, p.radius - 0.7, 0, Math.PI * 2);
-  ctx.clip();
-  ctx.fillStyle = dark;
-  if (p.team === 'home') {
-    for (const sx of [-6.2, 0, 6.2]) ctx.fillRect(sx - 1.7, -p.radius, 3.4, p.radius * 2);
+  // The kit pattern: RED ROCKETS wear white vertical stripes, BLUE BOLTS a plain shirt.
+  if (team.kit === 'stripes') {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, p.radius - 0.6, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    for (const dx of [-8.5, 0, 8.5]) {
+      ctx.fillRect(dx - 2.3, -p.radius, 4.6, p.radius * 2);
+    }
+    ctx.restore();
   } else {
-    ctx.fillRect(-p.radius, -2.6, p.radius * 2, 5.2);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, p.radius - 0.6, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    ctx.beginPath();
+    ctx.moveTo(-p.radius, 4);
+    ctx.lineTo(p.radius, -5);
+    ctx.lineTo(p.radius, 3);
+    ctx.lineTo(-p.radius, 12);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
   }
-  ctx.restore();
 
   ctx.strokeStyle = 'rgba(255,255,255,0.75)';
   ctx.lineWidth = 1.6;
@@ -275,5 +283,21 @@ export function drawPlayer(ctx, p, selected, time) {
   ctx.arc(-p.facingX * (p.radius - 1), -p.facingY * (p.radius - 1), 2.4, 0, Math.PI * 2);
   ctx.fill();
 
+  ctx.restore();
+
+  if (p.celebrate > 0) {
+    const lift = -bounce;
+    ctx.save();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(p.x - p.radius * 0.7, p.y + lift - p.radius * 0.4);
+    ctx.lineTo(p.x - p.radius - 5, p.y + lift - p.radius - 9);
+    ctx.moveTo(p.x + p.radius * 0.7, p.y + lift - p.radius * 0.4);
+    ctx.lineTo(p.x + p.radius + 5, p.y + lift - p.radius - 9);
+    ctx.stroke();
+    ctx.restore();
+  }
   ctx.restore();
 }

@@ -2,7 +2,7 @@ import { FIELD, GOAL, TEAMS } from './field.js';
 import { kickBall } from './ball.js';
 import { nearestPlayer, steerPlayer } from './players.js';
 
-const clampToPitch = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 function ownGoalX(team) {
   return team === 'home' ? FIELD.left : FIELD.right;
@@ -72,8 +72,8 @@ export function aiFindSpace(player, state) {
   const minX = FIELD.left + (player.team === 'home' ? 90 : 230);
   const maxX = FIELD.right - (player.team === 'home' ? 230 : 90);
   return {
-    x: clampToPitch(tx, minX, maxX),
-    y: clampToPitch(ty, FIELD.top + 60, FIELD.bottom - 60),
+    x: clamp(tx, minX, maxX),
+    y: clamp(ty, FIELD.top + 60, FIELD.bottom - 60),
   };
 }
 
@@ -84,14 +84,14 @@ export function aiGoalkeeper(player, state, dt) {
   const ballNear = Math.abs(ball.x - ownGoalX(team)) < 205;
 
   let tx = lineX;
-  let ty = clampToPitch(ball.y, FIELD.midY - GOAL.halfMouth + 20, FIELD.midY + GOAL.halfMouth - 20);
+  let ty = clamp(ball.y, FIELD.midY - GOAL.halfMouth + 20, FIELD.midY + GOAL.halfMouth - 20);
 
   if (ballNear) {
     const rush = team === 'home'
-      ? clampToPitch(ball.x - 28, FIELD.left + 26, FIELD.left + 138)
-      : clampToPitch(ball.x + 28, FIELD.right - 138, FIELD.right - 26);
+      ? clamp(ball.x - 28, FIELD.left + 26, FIELD.left + 138)
+      : clamp(ball.x + 28, FIELD.right - 138, FIELD.right - 26);
     tx = rush;
-    ty = clampToPitch(ball.y, FIELD.midY - GOAL.halfMouth - 6, FIELD.midY + GOAL.halfMouth + 6);
+    ty = clamp(ball.y, FIELD.midY - GOAL.halfMouth - 6, FIELD.midY + GOAL.halfMouth + 6);
   }
 
   const dx = tx - player.x;
@@ -109,7 +109,7 @@ export function aiGoalkeeper(player, state, dt) {
         kickToward(state, player, mate.x + attackDirection(team) * 45, mate.y, 540, false);
       } else {
         const aimX = FIELD.midX + attackDirection(team) * 260;
-        kickToward(state, player, aimX, clampToPitch(ball.y, FIELD.top + 80, FIELD.bottom - 80), 690, false);
+        kickToward(state, player, aimX, clamp(ball.y, FIELD.top + 80, FIELD.bottom - 80), 690, false);
       }
     }
   }
@@ -156,7 +156,7 @@ export function aiChaseBall(player, state, dt) {
       const mate = pickPassTarget(state, player);
       if (mate) {
         const lead = 35;
-        kickToward(state, player, mate.x + dir * lead, mate.y, clampToPitch(260 + Math.hypot(mate.x - player.x, mate.y - player.y) * 0.5, 430, 610), false);
+        kickToward(state, player, mate.x + dir * lead, mate.y, clamp(260 + Math.hypot(mate.x - player.x, mate.y - player.y) * 0.5, 430, 610), false);
       } else {
         kickToward(state, player, goalX, FIELD.midY + (Math.random() - 0.5) * 90, 640, false);
       }
@@ -167,7 +167,6 @@ export function aiChaseBall(player, state, dt) {
 }
 
 export function updateAI(state, dt) {
-  if (state.freezeAI) return;
   for (const team of ['home', 'away']) {
     const players = state.teams[team];
     const chaser = nearestPlayer(players, state.ball.x, state.ball.y, (p) => p.role !== 'gk' && p.id !== state.controlledId);

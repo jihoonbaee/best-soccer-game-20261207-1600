@@ -1,71 +1,73 @@
+// The demo scenes behind the screenshots: each one stages a real game state (scores, clock, ball,
+// formation and stamina) and freezes the simulation, so a capture is the same frame every run.
 import { FIELD } from './field.js';
 import { PHASE } from './match.js';
 import { placeBall } from './ball.js';
 import { setPlayerAt, resetFormation } from './players.js';
 
-function findScenePlayer(state, team, role, number) {
+function playerOf(state, team, role, number) {
   return state.teams[team].find((p) => p.role === role && p.number === number);
 }
 
-function placeScenePlayer(state, team, role, number, x, y, fx, fy) {
-  const p = findScenePlayer(state, team, role, number);
+function put(state, team, role, number, x, y, fx, fy) {
+  const p = playerOf(state, team, role, number);
   if (p) setPlayerAt(p, x, y, fx, fy);
   return p;
 }
 
-function setSceneStamina(state, team, number, value) {
-  const p = state.teams[team].find((player) => player.number === number);
-  if (p) p.stamina = value;
-  return p;
-}
-
-function seedBallTrail(ball, points) {
-  ball.trail = points.map(([x, y]) => ({ x, y, a: 0.3 }));
-}
-
-export function applyDemoScene(state, name) {
-  resetFormation(state.teams, true);
+function resetScene(state) {
+  resetFormation(state.teams);
   state.goalTeam = null;
   state.goalScorer = null;
   state.result = null;
   state.message = '';
   state.phase = PHASE.LIVE;
   state.demoFrozen = true;
-  state.demoTime = 2;
-  state.passTarget = null;
+  state.passTargetId = null;
+  state.passPointer = null;
+  state.passTimer = 0;
+}
 
-  if (name === 'live') {
-    state.clock = 71;
-    state.score.home = 1;
-    state.score.away = 0;
-    state.shots.home = 6;
-    state.shots.away = 3;
+export function applyDemoScene(state, name) {
+  resetScene(state);
+
+  // The cover: a live home attack on the right goal, with the pass already picked out. Both goals,
+  // both kits, the ball, score, clock and the sprint tank are all inside the frame.
+  if (name === 'live' || name === 'cover') {
+    state.clock = 64;
+    state.score.home = 2;
+    state.score.away = 1;
+    state.shots.home = 7;
+    state.shots.away = 4;
     state.possession = 'home';
-    placeBall(state.ball, 786, 452);
-    state.ball.vx = 34;
-    state.ball.vy = -6;
-    seedBallTrail(state.ball, [[768, 456], [750, 460], [730, 462]]);
-    placeScenePlayer(state, 'home', 'gk', 1, 120, 470, 1, 0);
-    placeScenePlayer(state, 'home', 'def', 4, 520, 336, 1, 0.1);
-    placeScenePlayer(state, 'home', 'def', 5, 470, 604, 1, -0.1);
-    placeScenePlayer(state, 'away', 'gk', 1, 1162, 470, -1, 0);
-    placeScenePlayer(state, 'away', 'def', 4, 1038, 524, -1, 0.2);
-    placeScenePlayer(state, 'away', 'def', 5, 1064, 348, -1, -0.2);
-    placeScenePlayer(state, 'away', 'mid', 8, 862, 300, -1, 0.2);
-    placeScenePlayer(state, 'away', 'fwd', 9, 962, 560, -1, -0.3);
-    const carrier = placeScenePlayer(state, 'home', 'mid', 8, 748, 468, 1, 0.2);
-    const receiver = placeScenePlayer(state, 'home', 'fwd', 9, 918, 404, 1, -0.1);
-    setSceneStamina(state, 'home', 8, 67);
-    setSceneStamina(state, 'home', 9, 88);
-    state.passTarget = { id: receiver.id, x: 992, y: 386 };
+    placeBall(state.ball, 846, 462);
+    state.ball.vx = 120;
+    state.ball.vy = -10;
+    put(state, 'home', 'gk', 1, 128, 470, 1, 0);
+    put(state, 'home', 'def', 4, 620, 322, 1, 0.2);
+    put(state, 'home', 'def', 5, 568, 616, 1, -0.2);
+    const carrier = put(state, 'home', 'mid', 8, 828, 466, 1, 0.05);
+    const striker = put(state, 'home', 'fwd', 9, 1012, 402, 1, 0.25);
+    put(state, 'away', 'gk', 1, 1160, 470, -1, 0);
+    put(state, 'away', 'def', 4, 1094, 350, -1, 0.3);
+    put(state, 'away', 'def', 5, 1112, 598, -1, -0.3);
+    put(state, 'away', 'mid', 8, 958, 512, -1, 0.25);
+    put(state, 'away', 'fwd', 9, 716, 330, -1, 0.2);
     state.controlledId = carrier.id;
+    carrier.stamina = 64;
+    striker.stamina = 88;
+    state.passTargetId = striker.id;
+    state.passPointer = { x: 1024, y: 404 };
+    state.passTimer = 0.9;
     state.kickoffTeam = 'home';
     return;
   }
 
+  // The goal: the ball is over the line, the score has already changed, the scoring side reacts,
+  // and the compact banner sits in midfield so the goalmouth and scoreboard stay visible.
   if (name === 'goal') {
-    state.clock = 74;
-    state.score.home = 2;
+    state.clock = 67;
+    state.score.home = 3;
     state.score.away = 1;
     state.shots.home = 8;
     state.shots.away = 4;
@@ -75,22 +77,55 @@ export function applyDemoScene(state, name) {
     state.goalScorer = '#9 FORWARD';
     state.message = 'GOAL!';
     state.possession = 'home';
-    placeBall(state.ball, 1204, 468);
-    state.ball.vx = -26;
-    state.ball.vy = -4;
-    seedBallTrail(state.ball, [[1192, 474], [1174, 480], [1152, 486], [1128, 490]]);
-    placeScenePlayer(state, 'home', 'gk', 1, 132, 470, 1, 0);
-    placeScenePlayer(state, 'home', 'def', 4, 720, 344, 1, 0);
-    placeScenePlayer(state, 'home', 'def', 5, 680, 604, 1, 0);
-    placeScenePlayer(state, 'home', 'mid', 8, 996, 548, 1, -0.4);
-    placeScenePlayer(state, 'away', 'gk', 1, 1178, 452, -1, 0.4);
-    placeScenePlayer(state, 'away', 'def', 4, 1106, 372, -1, -0.2);
-    placeScenePlayer(state, 'away', 'def', 5, 1122, 560, -1, 0.2);
-    placeScenePlayer(state, 'away', 'mid', 8, 982, 300, -1, 0.2);
-    placeScenePlayer(state, 'away', 'fwd', 9, 848, 262, -1, 0.2);
-    const scorer = placeScenePlayer(state, 'home', 'fwd', 9, 1074, 460, 1, -0.2);
-    setSceneStamina(state, 'home', 9, 46);
+    state.demoFrozen = true;
+    placeBall(state.ball, 1198, 468);
+    state.ball.vx = -20;
+    state.ball.vy = -3;
+    put(state, 'home', 'gk', 1, 136, 470, 1, 0);
+    put(state, 'home', 'def', 4, 742, 348, 1, 0.2);
+    put(state, 'home', 'def', 5, 700, 612, 1, -0.2);
+    put(state, 'home', 'mid', 8, 986, 540, 1, -0.3);
+    const scorer = put(state, 'home', 'fwd', 9, 1078, 468, 1, -0.1);
+    put(state, 'away', 'gk', 1, 1186, 448, -1, 0.3);
+    put(state, 'away', 'def', 4, 1112, 372, -1, -0.2);
+    put(state, 'away', 'def', 5, 1128, 566, -1, 0.2);
+    put(state, 'away', 'mid', 8, 968, 300, -1, 0.2);
+    put(state, 'away', 'fwd', 9, 822, 268, -1, 0.2);
+    for (const p of state.teams.home) p.celebrate = 2.2;
+    scorer.celebrate = 2.2;
     state.controlledId = scorer.id;
+    scorer.stamina = 71;
+    return;
+  }
+
+  // The optional build-up frame: the carrier has just released the through-ball and the receiver is
+  // running into the space, so the pass target and the lane are both in shot at full size.
+  if (name === 'buildup') {
+    state.clock = 58;
+    state.score.home = 1;
+    state.score.away = 1;
+    state.shots.home = 5;
+    state.shots.away = 4;
+    state.possession = 'home';
+    placeBall(state.ball, 902, 392);
+    state.ball.vx = 300;
+    state.ball.vy = 38;
+    put(state, 'home', 'gk', 1, 130, 470, 1, 0);
+    put(state, 'home', 'def', 4, 596, 316, 1, 0.2);
+    put(state, 'home', 'def', 5, 556, 612, 1, -0.2);
+    const carrier = put(state, 'home', 'mid', 8, 874, 386, 1, 0.1);
+    const runner = put(state, 'home', 'fwd', 9, 1028, 430, 1, 0.4);
+    put(state, 'away', 'gk', 1, 1170, 470, -1, 0);
+    put(state, 'away', 'def', 4, 1120, 356, -1, 0.2);
+    put(state, 'away', 'def', 5, 1136, 592, -1, -0.2);
+    put(state, 'away', 'mid', 8, 986, 344, -1, 0.2);
+    put(state, 'away', 'fwd', 9, 742, 332, -1, 0.2);
+    state.controlledId = carrier.id;
+    carrier.stamina = 41;
+    runner.stamina = 79;
+    state.passTargetId = runner.id;
+    state.passPointer = { x: 1072, y: 452 };
+    state.passTimer = 0.9;
     return;
   }
 
@@ -103,47 +138,19 @@ export function applyDemoScene(state, name) {
     state.phase = PHASE.FULLTIME;
     state.result = 'home';
     state.message = 'FULL TIME';
-    placeBall(state.ball, FIELD.midX, FIELD.midY);
-    placeScenePlayer(state, 'home', 'gk', 1, 136, 470, 1, 0);
-    placeScenePlayer(state, 'home', 'def', 4, 340, 360, 1, 0);
-    placeScenePlayer(state, 'home', 'def', 5, 322, 586, 1, 0);
-    placeScenePlayer(state, 'home', 'mid', 8, 540, 430, 1, 0);
-    placeScenePlayer(state, 'home', 'fwd', 9, 700, 498, 1, 0);
-    placeScenePlayer(state, 'away', 'gk', 1, 1152, 470, -1, 0);
-    placeScenePlayer(state, 'away', 'def', 4, 940, 372, -1, 0);
-    placeScenePlayer(state, 'away', 'def', 5, 956, 582, -1, 0);
-    placeScenePlayer(state, 'away', 'mid', 8, 760, 500, -1, 0);
-    placeScenePlayer(state, 'away', 'fwd', 9, 610, 430, -1, 0);
-    return;
-  }
-
-  if (name === 'sprint') {
-    state.clock = 93;
-    state.score.home = 2;
-    state.score.away = 1;
-    state.shots.home = 9;
-    state.shots.away = 6;
-    state.possession = 'home';
-    placeBall(state.ball, 638, 470);
-    state.ball.vx = 120;
-    state.ball.vy = 0;
-    seedBallTrail(state.ball, [[604, 472], [574, 476], [544, 480], [514, 482]]);
-    placeScenePlayer(state, 'home', 'gk', 1, 128, 470, 1, 0);
-    placeScenePlayer(state, 'home', 'def', 4, 420, 336, 1, 0.1);
-    placeScenePlayer(state, 'home', 'def', 5, 372, 600, 1, -0.1);
-    placeScenePlayer(state, 'away', 'gk', 1, 1160, 470, -1, 0);
-    placeScenePlayer(state, 'away', 'def', 4, 872, 344, -1, 0.2);
-    placeScenePlayer(state, 'away', 'def', 5, 900, 590, -1, -0.2);
-    placeScenePlayer(state, 'away', 'mid', 8, 760, 404, -1, 0.2);
-    placeScenePlayer(state, 'away', 'fwd', 9, 806, 536, -1, -0.2);
-    const sprinter = placeScenePlayer(state, 'home', 'mid', 8, 572, 472, 1, 0);
-    const support = placeScenePlayer(state, 'home', 'fwd', 9, 650, 392, 1, 0);
-    setSceneStamina(state, 'home', 8, 12);
-    setSceneStamina(state, 'home', 9, 74);
-    sprinter.sprinting = true;
-    state.passTarget = { id: support.id, x: 726, y: 376 };
-    state.controlledId = sprinter.id;
-    state.kickoffTeam = 'home';
+    placeBall(state.ball, 258, 540);
+    // The teams stand off either side of the result panel, so both kits and the ball stay at full
+    // strength beside it: the panel covers x 320..960 and nothing readable sits under it.
+    put(state, 'home', 'gk', 1, 118, 470, 1, 0);
+    put(state, 'home', 'def', 4, 214, 322, 1, 0);
+    put(state, 'home', 'def', 5, 196, 618, 1, 0);
+    put(state, 'home', 'mid', 8, 286, 470, 1, 0);
+    put(state, 'home', 'fwd', 9, 250, 716, 1, 0);
+    put(state, 'away', 'gk', 1, 1172, 470, -1, 0);
+    put(state, 'away', 'def', 4, 1070, 336, -1, 0);
+    put(state, 'away', 'def', 5, 1090, 610, -1, 0);
+    put(state, 'away', 'mid', 8, 1006, 470, -1, 0);
+    put(state, 'away', 'fwd', 9, 1042, 716, -1, 0);
     return;
   }
 }

@@ -1,6 +1,10 @@
 import { FIELD, TEAMS } from './field.js';
 
 export const PLAYER_RADIUS = 14;
+export const STAMINA_MAX = 100;
+export const STAMINA_LOW = 25;
+const SPRINT_DRAIN = 32;
+const STAMINA_RECOVER = 21;
 
 const FORMATION = {
   home: [
@@ -38,6 +42,9 @@ function makePlayer(team, slot) {
     radius: PLAYER_RADIUS,
     kickCooldown: 0,
     touchCooldown: 0,
+    stamina: STAMINA_MAX,
+    sprinting: false,
+    exhausted: false,
   };
   return p;
 }
@@ -49,7 +56,7 @@ export function createTeams() {
   };
 }
 
-export function resetFormation(teams) {
+export function resetFormation(teams, refillStamina = false) {
   for (const team of ['home', 'away']) {
     for (const p of teams[team]) {
       p.x = p.homeX;
@@ -60,8 +67,27 @@ export function resetFormation(teams) {
       p.facingY = 0;
       p.kickCooldown = 0;
       p.touchCooldown = 0;
+      p.sprinting = false;
+      if (refillStamina) {
+        p.stamina = STAMINA_MAX;
+        p.exhausted = false;
+      }
     }
   }
+}
+
+export function updateStamina(p, sprinting, moving, dt) {
+  p.sprinting = Boolean(sprinting && moving && !p.exhausted && p.stamina > 0);
+  if (p.sprinting) p.stamina = Math.max(0, p.stamina - SPRINT_DRAIN * dt);
+  else p.stamina = Math.min(STAMINA_MAX, p.stamina + STAMINA_RECOVER * dt);
+  if (p.stamina <= 0) p.exhausted = true;
+  else if (p.exhausted && p.stamina >= STAMINA_LOW) p.exhausted = false;
+}
+
+export function sprintSpeed(p) {
+  if (p.exhausted || p.stamina <= 0) return 196;
+  if (p.stamina < STAMINA_LOW) return 232;
+  return 286;
 }
 
 export function setPlayerAt(p, x, y, facingX, facingY) {
@@ -144,22 +170,54 @@ export function drawPlayer(ctx, p, selected, time) {
 
   drawPlayerShadow(ctx, p);
 
+  if (p.sprinting) {
+    const angle = Math.atan2(p.facingY, p.facingX) + Math.PI;
+    const px = Math.cos(angle + Math.PI / 2);
+    const py = Math.sin(angle + Math.PI / 2);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(235,255,240,0.62)';
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = 'round';
+    for (let i = -1; i <= 1; i++) {
+      const ox = p.x + px * i * 6;
+      const oy = p.y + py * i * 6;
+      ctx.beginPath();
+      ctx.moveTo(ox + Math.cos(angle) * (p.radius + 4), oy + Math.sin(angle) * (p.radius + 4));
+      ctx.lineTo(ox + Math.cos(angle) * (p.radius + 14 + Math.abs(i) * 3), oy + Math.sin(angle) * (p.radius + 14 + Math.abs(i) * 3));
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   if (selected) {
     const pulse = 1 + Math.sin(time * 6) * 0.12;
+    const ring = (p.radius + 8) * pulse;
     ctx.save();
+    ctx.strokeStyle = 'rgba(8,13,8,0.85)';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, ring, 0, Math.PI * 2);
+    ctx.stroke();
     ctx.strokeStyle = '#ffe066';
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 3.5;
     ctx.setLineDash([8, 5]);
     ctx.lineDashOffset = -time * 28;
     ctx.beginPath();
-    ctx.arc(p.x, p.y, (p.radius + 7) * pulse, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, ring, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
+    ctx.fillStyle = '#12180a';
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y - p.radius - 29);
+    ctx.lineTo(p.x - 11, p.y - p.radius - 43);
+    ctx.lineTo(p.x + 11, p.y - p.radius - 43);
+    ctx.closePath();
+    ctx.fill();
     ctx.fillStyle = '#ffe066';
     ctx.beginPath();
-    ctx.moveTo(p.x, p.y - p.radius - 20);
-    ctx.lineTo(p.x - 7, p.y - p.radius - 30);
-    ctx.lineTo(p.x + 7, p.y - p.radius - 30);
+    ctx.moveTo(p.x, p.y - p.radius - 22);
+    ctx.lineTo(p.x - 8, p.y - p.radius - 34);
+    ctx.lineTo(p.x + 8, p.y - p.radius - 34);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
@@ -177,6 +235,18 @@ export function drawPlayer(ctx, p, selected, time) {
   ctx.beginPath();
   ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
   ctx.fill();
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(0, 0, p.radius - 0.7, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.fillStyle = dark;
+  if (p.team === 'home') {
+    for (const sx of [-6.2, 0, 6.2]) ctx.fillRect(sx - 1.7, -p.radius, 3.4, p.radius * 2);
+  } else {
+    ctx.fillRect(-p.radius, -2.6, p.radius * 2, 5.2);
+  }
+  ctx.restore();
 
   ctx.strokeStyle = 'rgba(255,255,255,0.75)';
   ctx.lineWidth = 1.6;

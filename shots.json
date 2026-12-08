@@ -1,6 +1,6 @@
 [
-  { "name": "01-cover.png", "query": "?scene=cover" },
-  { "name": "02-attack.png", "query": "?scene=attack" },
-  { "name": "03-goal.png", "query": "?scene=goal" },
-  { "name": "04-fulltime.png", "query": "?scene=fulltime" }
+  { "name": "01-live.png", "query": "?scene=live" },
+  { "name": "02-goal.png", "query": "?scene=goal" },
+  { "name": "03-fulltime.png", "query": "?scene=fulltime" },
+  { "name": "04-sprint.png", "query": "?scene=sprint" }
 ]

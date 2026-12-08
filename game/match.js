@@ -1,5 +1,5 @@
 import { FIELD, GOAL } from './field.js';
-import { createTeams, resetFormation, nearestPlayer, steerPlayer, setPlayerAt } from './players.js';
+import { createTeams, resetFormation, nearestPlayer, steerPlayer, setPlayerAt, updateStamina, sprintSpeed } from './players.js';
 import { createBall, placeBall, updateBall, collideBallWithPlayers, kickBall, ballSpeed } from './ball.js';
 import { updateAI } from './ai.js';
 import { playKick, playWhistle, playGoal, playFullTime } from './audio.js';
@@ -37,6 +37,9 @@ export function createGame() {
     time: 0,
     demoFrozen: false,
     lastRestart: null,
+    passTarget: null,
+    lastPassTarget: null,
+    freezeAI: false,
     onKick(info) {
       if (info.shot) state.shots[info.team] += 1;
       playKick(info.power / 700);
@@ -62,7 +65,9 @@ export function startMatch(state) {
   state.kickoffTeam = 'home';
   state.lastRestart = null;
   state.time = 0;
-  resetFormation(state.teams);
+  state.passTarget = null;
+  state.lastPassTarget = null;
+  resetFormation(state.teams, true);
   placeBall(state.ball, FIELD.midX, FIELD.midY);
   state.controlledId = state.teams.home[4].id;
   playWhistle();
@@ -78,6 +83,7 @@ export function beginKickoff(state, kickoffTeam, delay = 1.3) {
   state.possession = state.kickoffTeam;
   state.possessionTimer = 0;
   state.controlledId = state.teams.home[4].id;
+  state.passTarget = null;
 }
 
 export function togglePause(state) {
@@ -121,21 +127,52 @@ function updatePossession(state, dt) {
   }
 }
 
+export function choosePassTarget(state, player, aimX, aimY) {
+  const dir = player.team === 'home' ? 1 : -1;
+  let best = null;
+  let bestScore = -Infinity;
+  for (const mate of state.teams[player.team]) {
+    if (mate === player || mate.role === 'gk') continue;
+    const dx = mate.x - player.x;
+    const dy = mate.y - player.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 58 || dist > 620) continue;
+    const ahead = dx * dir;
+    const aimDist = Math.hypot(mate.x - aimX, mate.y - aimY);
+    const score = ahead * 0.55 - aimDist * 0.7 - dist * 0.12 - Math.abs(dy) * 0.06;
+    if (score > bestScore) {
+      bestScore = score;
+      best = mate;
+    }
+  }
+  return best;
+}
+
+function passPoint(player, mate) {
+  const dx = mate.x - player.x;
+  const dy = mate.y - player.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const lead = Math.min(76, Math.max(22, len * 0.22));
+  return { x: mate.x + (dx / len) * lead, y: mate.y + (dy / len) * lead };
+}
+
 function updateControlledPlayer(state, input, dt) {
   const p = state.teams.home.find((player) => player.id === state.controlledId);
   if (!p) return;
 
   const axis = input.axis();
-  const speed = input.sprinting() ? 286 : 196;
+  const moving = Math.hypot(axis.x, axis.y) > 0.001;
+  const wantsSprint = input.sprinting() && moving;
+  updateStamina(p, wantsSprint, moving, dt);
+  const speed = p.sprinting ? sprintSpeed(p) : 196;
   steerPlayer(p, axis.x, axis.y, speed, dt);
   p.kickCooldown = Math.max(0, p.kickCooldown - dt);
 
-  const nearBall = distance(p, state.ball) < p.radius + state.ball.radius + 15;
-  if (!nearBall || p.kickCooldown > 0) return;
-
-  const wantsShot = input.wasPressed('Space');
-  const wantsPass = input.pointer.clicked;
-  if (!wantsShot && !wantsPass) return;
+  const nearBall = distance(p, state.ball) < p.radius + state.ball.radius + 34;
+  if (!nearBall) {
+    state.passTarget = null;
+    return;
+  }
 
   let aimX = input.pointer.x;
   let aimY = input.pointer.y;
@@ -143,12 +180,29 @@ function updateControlledPlayer(state, input, dt) {
     aimX = FIELD.right;
     aimY = FIELD.midY + (Math.random() - 0.5) * 60;
   }
-  const power = wantsShot ? 760 : 540;
-  const aimingAtGoal = aimX > state.ball.x + 120 && aimY > FIELD.midY - GOAL.halfMouth - 50 && aimY < FIELD.midY + GOAL.halfMouth + 50;
+  const mate = choosePassTarget(state, p, aimX, aimY);
+  state.passTarget = mate ? { id: mate.id, ...passPoint(p, mate) } : null;
+  if (state.passTarget) state.lastPassTarget = state.passTarget;
 
-  kickBall(state.ball, aimX - p.x, aimY - p.y, power, p);
-  p.kickCooldown = wantsShot ? 0.5 : 0.3;
-  if (state.onKick) state.onKick({ team: 'home', shot: wantsShot && aimingAtGoal, power });
+  if (p.kickCooldown > 0) return;
+
+  const wantsShot = input.wasPressed('Space');
+  const wantsPass = input.pointer.clicked;
+  if (!wantsShot && !wantsPass) return;
+
+  const power = wantsShot ? 760 : 540;
+  if (wantsShot) {
+    const aimingAtGoal = aimX > state.ball.x + 120 && aimY > FIELD.midY - GOAL.halfMouth - 50 && aimY < FIELD.midY + GOAL.halfMouth + 50;
+    kickBall(state.ball, aimX - p.x, aimY - p.y, power, p);
+    p.kickCooldown = 0.5;
+    if (state.onKick) state.onKick({ team: 'home', shot: aimingAtGoal, power });
+    return;
+  }
+
+  const target = state.passTarget || { x: aimX, y: aimY };
+  kickBall(state.ball, target.x - p.x, target.y - p.y, power, p);
+  p.kickCooldown = 0.3;
+  if (state.onKick) state.onKick({ team: 'home', shot: false, power });
 }
 
 function scoreGoal(state, team) {
@@ -244,8 +298,8 @@ function nudgeFromRestart(state) {
 }
 
 export function updateMatch(state, input, dt) {
-  state.time += dt;
   if (state.demoFrozen) return;
+  state.time += dt;
 
   switch (state.phase) {
     case PHASE.MENU:

@@ -4,6 +4,8 @@ import { drawPlayer } from './players.js';
 import { drawBall } from './ball.js';
 import {
   drawScoreboard,
+  drawStaminaMeter,
+  drawPassTarget,
   drawMatchMessage,
   drawGoalBanner,
   drawMenu,
@@ -100,15 +102,18 @@ function frame(now) {
 }
 
 function render(time) {
+  if (state.demoFrozen) time = state.demoTime ?? 0;
   drawPitch(ctx);
   drawGoals(ctx);
 
   const players = [...state.teams.home, ...state.teams.away].sort((a, b) => a.y - b.y);
   for (const p of players) drawPlayer(ctx, p, p.id === state.controlledId, time);
 
+  drawPassTarget(ctx, state);
   drawBall(ctx, state.ball);
 
   drawScoreboard(ctx, state);
+  drawStaminaMeter(ctx, state);
   drawMatchMessage(ctx, state);
   drawGoalBanner(ctx, state, time);
   drawPaused(ctx, state);
@@ -132,6 +137,31 @@ window.__striker = {
   },
   endMatchNow: () => {
     state.clock = 119.99;
+  },
+  simulateInput: (seconds, spec = {}) => {
+    const pointer = {
+      x: spec.pointerX ?? FIELD.midX,
+      y: spec.pointerY ?? FIELD.midY,
+      inside: true,
+      down: false,
+      clicked: false,
+    };
+    const dummy = {
+      axis: () => spec.axis || { x: 0, y: 0 },
+      sprinting: () => Boolean(spec.sprint),
+      wasPressed: () => false,
+      pointer,
+    };
+    let elapsed = 0;
+    let first = true;
+    const step = 1 / 60;
+    while (elapsed < seconds && state.phase !== PHASE.FULLTIME) {
+      pointer.clicked = Boolean(spec.click && first);
+      updateMatch(state, dummy, step);
+      first = false;
+      elapsed += step;
+    }
+    return { phase: state.phase, clock: state.clock, stamina: state.teams.home.map((p) => Math.round(p.stamina)), passTarget: state.passTarget };
   },
   simulate: (seconds) => {
     const dummy = {

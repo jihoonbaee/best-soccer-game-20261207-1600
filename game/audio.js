@@ -1,22 +1,22 @@
-let ctx = null;
-let master = null;
-let enabled = true;
+let audioContext = null;
+let masterGain = null;
+let soundOn = true;
 
 function ensureContext() {
-  if (!enabled) return null;
+  if (!soundOn) return null;
   try {
-    if (!ctx) {
+    if (!audioContext) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return null;
-      ctx = new AudioCtx();
-      master = ctx.createGain();
-      master.gain.value = 0.16;
-      master.connect(ctx.destination);
+      audioContext = new AudioCtx();
+      masterGain = audioContext.createGain();
+      masterGain.gain.value = 0.16;
+      masterGain.connect(audioContext.destination);
     }
-    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
-    return ctx;
+    if (audioContext.state === 'suspended') audioContext.resume().catch(() => {});
+    return audioContext;
   } catch {
-    enabled = false;
+    soundOn = false;
     return null;
   }
 }
@@ -34,7 +34,7 @@ function tone(freq, duration, type = 'sine', volume = 0.5, slideTo = null, delay
   gain.gain.exponentialRampToValueAtTime(volume, t0 + 0.012);
   gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
   osc.connect(gain);
-  gain.connect(master);
+  gain.connect(masterGain);
   osc.start(t0);
   osc.stop(t0 + duration + 0.03);
 }
@@ -69,12 +69,12 @@ export function unlockAudio() {
 }
 
 export function toggleSound() {
-  enabled = !enabled;
-  if (!enabled && master && ctx) master.gain.value = 0;
-  else if (master && ctx) master.gain.value = 0.16;
-  return enabled;
+  soundOn = !soundOn;
+  if (!soundOn && masterGain && audioContext) masterGain.gain.value = 0;
+  else if (masterGain && audioContext) masterGain.gain.value = 0.16;
+  return soundOn;
 }
 
 export function soundEnabled() {
-  return enabled;
+  return soundOn;
 }

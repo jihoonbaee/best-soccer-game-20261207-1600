@@ -127,23 +127,28 @@ export function drawBall(ctx, ball) {
   }
 
   ctx.save();
-  ctx.fillStyle = 'rgba(0,0,0,0.34)';
+  ctx.fillStyle = 'rgba(0,0,0,0.46)';
   ctx.beginPath();
-  ctx.ellipse(ball.x + 3, ball.y + 4.5, ball.radius * 1.05, ball.radius * 0.85, 0, 0, Math.PI * 2);
+  ctx.ellipse(ball.x + 3.5, ball.y + 5, ball.radius * 1.12, ball.radius * 0.88, 0, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.translate(ball.x, ball.y);
-  ctx.fillStyle = '#ffffff';
-  ctx.strokeStyle = '#0e1720';
-  ctx.lineWidth = 1.6;
+  const drawRadius = ball.radius + 2.1;
+  ctx.fillStyle = '#08111a';
   ctx.beginPath();
-  ctx.arc(0, 0, ball.radius, 0, Math.PI * 2);
+  ctx.arc(0, 0, drawRadius + 2.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = '#08111a';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(0, 0, drawRadius, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
   ctx.save();
   ctx.beginPath();
-  ctx.arc(0, 0, ball.radius - 0.9, 0, Math.PI * 2);
+  ctx.arc(0, 0, drawRadius - 0.8, 0, Math.PI * 2);
   ctx.clip();
   ctx.rotate(ball.angle);
   ctx.fillStyle = '#16202a';
@@ -161,7 +166,7 @@ export function drawBall(ctx, ball) {
   ctx.strokeStyle = 'rgba(255,255,255,0.9)';
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.arc(-1.6, -1.8, ball.radius * 0.55, Math.PI * 1.05, Math.PI * 1.6);
+  ctx.arc(-1.6, -1.8, drawRadius * 0.55, Math.PI * 1.05, Math.PI * 1.6);
   ctx.stroke();
   ctx.restore();
 }

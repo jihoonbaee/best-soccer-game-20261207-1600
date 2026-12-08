@@ -1,4 +1,5 @@
 import { VIEW, FIELD, TEAMS, COLORS, roundedRectPath } from './field.js';
+import { STAMINA_MAX, STAMINA_LOW } from './players.js';
 
 export const START_BUTTON = { x: 490, y: 566, w: 300, h: 66 };
 export const REPLAY_BUTTON = { x: 510, y: 540, w: 260, h: 62 };
@@ -41,6 +42,121 @@ function drawTeamChip(ctx, team, x, width) {
   ctx.restore();
 }
 
+export function drawStaminaMeter(ctx, state) {
+  if (state.phase !== 'live' && state.phase !== 'kickoff' && state.phase !== 'restart' && state.phase !== 'goal' && state.phase !== 'paused') return;
+  const p = state.teams.home.find((player) => player.id === state.controlledId);
+  if (!p) return;
+  const x = 20;
+  const y = 16;
+  const w = 252;
+  const h = 96;
+  const pct = Math.max(0, Math.min(1, p.stamina / STAMINA_MAX));
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.45)';
+  ctx.shadowBlur = 14;
+  ctx.shadowOffsetY = 4;
+  roundedRectPath(ctx, x, y, w, h, 12);
+  ctx.fillStyle = 'rgba(6,18,26,0.94)';
+  ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+  ctx.lineWidth = 1;
+  roundedRectPath(ctx, x + 0.5, y + 0.5, w - 1, h - 1, 12);
+  ctx.stroke();
+
+  ctx.fillStyle = COLORS.gold;
+  ctx.font = 'bold 30px "Trebuchet MS", Arial, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  if ('letterSpacing' in ctx) ctx.letterSpacing = '1px';
+  ctx.fillText('STAMINA', x + 16, y + 26);
+  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+
+  ctx.fillStyle = 'rgba(255,255,255,0.8)';
+  ctx.font = 'bold 13px "Trebuchet MS", Arial, sans-serif';
+  ctx.textAlign = 'right';
+  ctx.fillText(`#${p.number} ${p.role.toUpperCase()}  ${Math.round(p.stamina)}%`, x + w - 16, y + 24);
+
+  const barX = x + 16;
+  const barY = y + 48;
+  const barW = w - 32;
+  const barH = 22;
+  roundedRectPath(ctx, barX, barY, barW, barH, 6);
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  ctx.fill();
+
+  const fillW = Math.max(0, barW * pct);
+  if (fillW > 0) {
+    ctx.save();
+    roundedRectPath(ctx, barX, barY, barW, barH, 6);
+    ctx.clip();
+    ctx.fillStyle = p.stamina <= STAMINA_LOW ? '#ff5c5c' : p.stamina < 50 ? '#ffd166' : '#34d17a';
+    ctx.fillRect(barX, barY, fillW, barH);
+    ctx.restore();
+  }
+  ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+  ctx.lineWidth = 1;
+  roundedRectPath(ctx, barX + 0.5, barY + 0.5, barW - 1, barH - 1, 6);
+  ctx.stroke();
+
+  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  ctx.fillRect(barX + barW * (STAMINA_LOW / STAMINA_MAX) - 1, barY - 3, 2, barH + 6);
+  ctx.fillStyle = 'rgba(255,255,255,0.62)';
+  ctx.font = 'bold 11px "Trebuchet MS", Arial, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('SPRINT SHIFT', x + 16, y + 84);
+  ctx.textAlign = 'right';
+  ctx.fillText(p.stamina <= STAMINA_LOW ? 'LOW - SLOW' : 'RECOVERS WHEN IDLE', x + w - 16, y + 84);
+  ctx.restore();
+}
+
+export function drawPassTarget(ctx, state) {
+  const target = state.passTarget;
+  if (!target) return;
+  if (state.phase !== 'live' && state.phase !== 'kickoff' && state.phase !== 'restart' && state.phase !== 'goal') return;
+  const mate = state.teams.home.find((player) => player.id === target.id);
+  const ball = state.ball;
+
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,209,102,0.92)';
+  ctx.lineWidth = 4;
+  ctx.setLineDash([10, 8]);
+  ctx.lineDashOffset = -state.time * 34;
+  ctx.beginPath();
+  ctx.moveTo(ball.x, ball.y);
+  ctx.lineTo(target.x, target.y);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.strokeStyle = 'rgba(8,13,8,0.85)';
+  ctx.lineWidth = 8;
+  ctx.beginPath();
+  ctx.arc(target.x, target.y, 19, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = '#ffe066';
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.arc(target.x, target.y, 19, 0, Math.PI * 2);
+  ctx.stroke();
+
+  if (mate) {
+    ctx.strokeStyle = 'rgba(8,13,8,0.85)';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.arc(mate.x, mate.y, mate.radius + 14, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(mate.x, mate.y, mate.radius + 14, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 export function drawScoreboard(ctx, state) {
   const x = 292;
   const y = 16;
@@ -77,12 +193,12 @@ export function drawScoreboard(ctx, state) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 62px "Trebuchet MS", Arial, sans-serif';
+  ctx.font = 'bold 68px "Trebuchet MS", Arial, sans-serif';
   ctx.fillText(String(state.score.home), x + 258, y + 62);
   ctx.fillText(String(state.score.away), x + w - 258, y + 62);
 
   ctx.fillStyle = COLORS.gold;
-  ctx.font = 'bold 48px "Trebuchet MS", Arial, sans-serif';
+  ctx.font = 'bold 52px "Trebuchet MS", Arial, sans-serif';
   ctx.fillText(formatClock(state.clock), x + w / 2, y + 47);
 
   const status = state.phase === 'restart' ? (state.message || 'RESTART') : STATUS_TEXT[state.phase] || '';
@@ -155,32 +271,32 @@ export function drawGoalBanner(ctx, state, time) {
   const scale = 0.7 + progress * 0.3;
 
   ctx.save();
-  ctx.translate(FIELD.midX, 360);
+  ctx.translate(FIELD.midX, 348);
   ctx.scale(scale, scale);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = 'rgba(4,13,20,0.72)';
-  roundedRectPath(ctx, -320, -84, 640, 186, 18);
+  roundedRectPath(ctx, -274, -74, 548, 150, 16);
   ctx.fill();
   ctx.strokeStyle = t.primary;
   ctx.lineWidth = 4;
-  roundedRectPath(ctx, -320, -84, 640, 186, 18);
+  roundedRectPath(ctx, -274, -74, 548, 150, 16);
   ctx.stroke();
 
   ctx.shadowColor = 'rgba(0,0,0,0.6)';
   ctx.shadowBlur = 14;
   ctx.shadowOffsetY = 5;
   ctx.fillStyle = COLORS.gold;
-  ctx.font = '900 92px "Trebuchet MS", Arial, sans-serif';
-  ctx.fillText('GOAL!', 0, -24);
+  ctx.font = '900 76px "Trebuchet MS", Arial, sans-serif';
+  ctx.fillText('GOAL!', 0, -20);
   ctx.shadowBlur = 0;
   ctx.shadowOffsetY = 0;
   ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 28px "Trebuchet MS", Arial, sans-serif';
-  ctx.fillText(`${t.name}  ${state.goalScorer || ''}`, 0, 48);
+  ctx.font = 'bold 23px "Trebuchet MS", Arial, sans-serif';
+  ctx.fillText(`${t.name}  ${state.goalScorer || ''}`, 0, 40);
   ctx.fillStyle = 'rgba(209,255,225,0.85)';
-  ctx.font = 'bold 22px "Trebuchet MS", Arial, sans-serif';
-  ctx.fillText(`${state.score.home}  -  ${state.score.away}`, 0, 82);
+  ctx.font = 'bold 20px "Trebuchet MS", Arial, sans-serif';
+  ctx.fillText(`${state.score.home}  -  ${state.score.away}`, 0, 70);
   ctx.restore();
 }
 
@@ -208,7 +324,7 @@ export function drawMenu(ctx, state, time, pointer) {
   ctx.shadowOffsetY = 6;
   ctx.fillStyle = '#ffffff';
   ctx.font = '900 94px "Trebuchet MS", Arial, sans-serif';
-  ctx.fillText('STRIKER CUP', VIEW.width / 2, 222);
+  ctx.fillText('STRIKER CUP II', VIEW.width / 2, 222);
   ctx.shadowBlur = 0;
   ctx.shadowOffsetY = 0;
 
@@ -346,7 +462,9 @@ export function drawFullTime(ctx, state, time, pointer) {
   ctx.fillStyle = 'rgba(209,255,225,0.72)';
   ctx.font = 'bold 17px "Trebuchet MS", Arial, sans-serif';
   ctx.fillText(`SHOTS   ${state.shots.home}  -  ${state.shots.away}`, VIEW.width / 2, panelY + 300);
-  ctx.fillText(`${TEAMS.home.name}  vs  ${TEAMS.away.name}`, VIEW.width / 2, panelY + 330);
+  ctx.fillStyle = '#eafff2';
+  ctx.font = 'bold 22px "Trebuchet MS", Arial, sans-serif';
+  ctx.fillText(`MATCH ${formatClock(state.clock)}   •   ${TEAMS.home.name}  vs  ${TEAMS.away.name}`, VIEW.width / 2, panelY + 330);
 
   const hover = pointInRect(pointer, REPLAY_BUTTON);
   ctx.save();

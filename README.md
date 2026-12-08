@@ -1,8 +1,8 @@
-# Striker Cup — Five-a-Side Football
+# Striker Cup II — Five-a-Side Football
 
-A complete five-a-side soccer game in a plain canvas: a striped pitch with two
-netted goals, Red Rockets vs Blue Bolts, a live scoreboard and match clock,
-and a two-minute match that ends with a full-time result screen.
+A no-build, offline five-a-side football game for the browser: full pitch and goals, 5 v 5 AI,
+passing with a visible receiver target, and per-player sprint stamina shown in a live STAMINA
+meter.
 
 [![make.fun](https://make.fun/badge/best-soccer-game-20261207-1600.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600)
 [![rank](https://make.fun/badge/best-soccer-game-20261207-1600/jihoonbaee/best-soccer-game-20261207-1600/rank.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600/leaderboard)
@@ -10,31 +10,53 @@ and a two-minute match that ends with a full-time result screen.
 
 ## How to play
 
-- **Move** — `WASD` or arrow keys. **Sprint** — hold `Shift`.
-- **Shoot** — `Space`. **Pass** — click toward a teammate.
-- **Switch player** — `Tab` or `Q`. **Pause** — `P` or `Escape`.
-- **Start / play again** — `Enter` or click the button.
+- **Move** — `WASD` or the arrow keys.
+- **Sprint** — hold `Shift`. Every player has their own stamina: sprinting drains it, standing off
+  drains nothing and recovers it, and an empty bar removes the sprint. The controlled player's
+  `STAMINA` meter sits top-left and warns `LOW - SLOW` below the threshold.
+- **Shoot** — `Space` toward the mouse.
+- **Pass** — left click. The intended receiver and the space the pass will travel to are marked in
+  gold while you carry the ball.
+- **Switch player** — `Tab` or `Q` (switching never refills the player you leave).
+- **Pause** — `P` or `Escape`; `M` toggles sound.
+- **Start / play again** — `Enter`, `Space`, or click the button.
 
-You control one red player (yellow ring); teammates find space, opponents
-chase the ball and mark, and both keepers track the ball. Goals trigger a
-celebration and a kickoff reset; throw-ins and goal kicks restart play when
-the ball leaves the pitch. The match lasts two minutes — at full time the
-result, score and shot count are shown with a Play Again button.
+The match is two minutes; the scoreboard shows the running clock, score and status. Full time
+shows the final score and a Play Again button.
 
 ## Screenshots
 
-![Cover — live match at 1-0, ball at the centre spot](screenshots/01-cover.png)
+![Live attack — ball carrier, visible pass target, STAMINA meter](screenshots/01-live.png)
 
-![Attack — red forward shooting at the blue goal at 1-1](screenshots/02-attack.png)
+![Goal — score already changed behind a compact GOAL banner](screenshots/02-goal.png)
 
-![Goal — celebration banner after the 2-1 goal](screenshots/03-goal.png)
+![Full time — final score and Play Again](screenshots/03-fulltime.png)
 
-![Full time — Red Rockets win 3-2](screenshots/04-fulltime.png)
+![Low-stamina sprint — red STAMINA meter and sprint streaks](screenshots/04-sprint.png)
 
-## Run it
+## Run it locally
 
-Open `game/index.html` in a desktop browser, or serve the folder with
-`node serve.ts` and open http://localhost:8080. No build step, no network
-requests, no external assets — the game is plain HTML, CSS and JavaScript
-modules under `game/` (pitch, players, ball, AI, match flow, HUD, input and
-sound, one file per job).
+Everything is static files in `game/`; no library, no build, no network request:
+
+```sh
+node serve.ts            # game/ on http://localhost:8080
+```
+
+Open <http://localhost:8080> in a desktop browser. Deterministic capture scenes are available with
+`?scene=live`, `?scene=goal`, `?scene=fulltime` and `?scene=sprint`.
+
+## Develop and verify
+
+```sh
+node test/verify-final.mjs       # full headless match + stamina/pass checks
+node test/capture-scenes.mjs     # recapture the four 1280x800 PNGs
+MAKEFUN_OUTPUT_DIR=out node main.ts
+```
+
+The entrypoint resolves paths from its own location, so it also runs from a foreign cwd. All 22
+headless checks pass: the seventeen original entry-1 checks plus per-player stamina drain and
+recovery, the low-stamina slowdown, switch-does-not-refill, and visible pass-target/receiver checks.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

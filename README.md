@@ -1,8 +1,8 @@
 # Striker Cup II — Five-a-Side Football
 
-[![License](https://img.shields.io/github/license/jihoonbaee/best-soccer-game-20261207-1600)](https://github.com/jihoonbaee/best-soccer-game-20261207-1600)
-[![Last commit](https://img.shields.io/github/last-commit/jihoonbaee/best-soccer-game-20261207-1600)](https://github.com/jihoonbaee/best-soccer-game-20261207-1600/commits)
-[![Repo size](https://img.shields.io/github/repo-size/jihoonbaee/best-soccer-game-20261207-1600)](https://github.com/jihoonbaee/best-soccer-game-20261207-1600)
+[![make.fun · best-soccer-game-20261207-1600](https://make.fun/badge/best-soccer-game-20261207-1600.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600?utm_source=github&utm_medium=readme&utm_campaign=best-soccer-game-20261207-1600)
+[![rank](https://make.fun/badge/best-soccer-game-20261207-1600/jihoonbaee/best-soccer-game-20261207-1600/rank.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-soccer-game-20261207-1600)
+[![reward](https://make.fun/badge/best-soccer-game-20261207-1600/jihoonbaee/best-soccer-game-20261207-1600/reward.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600?utm_source=github&utm_medium=readme&utm_campaign=best-soccer-game-20261207-1600)
 
 A five-a-side night final in the browser: 5v5, 120 seconds, sprint stamina, aimed passing and a
 scoreboard that keeps the clock honest. Plain ES modules and canvas, no libraries and no network
